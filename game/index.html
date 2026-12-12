@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tide Maze — the maze floods</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #04141f; color: #eaf6f8; font-family: Verdana, Geneva, sans-serif; }
+  #wrap { width: 1252px; margin: 0 auto; padding: 4px 10px 2px; }
+  header { display: flex; align-items: center; gap: 14px; }
+  h1 { font-size: 24px; margin: 0; letter-spacing: 2px; color: #3fe0d0; }
+  h1 span { color: #ff7a59; }
+  #tagline { font-size: 12px; color: #9fc3cf; margin: 0; }
+  #hud { display: flex; gap: 8px; margin: 5px 0; flex-wrap: wrap; }
+  .stat { background: #0a2436; border: 1px solid #1d4a63; border-radius: 8px; padding: 4px 11px; min-width: 108px; }
+  .stat b { display: block; font-size: 16px; }
+  .stat small { color: #9fc3cf; font-size: 11px; letter-spacing: 1px; }
+  .stat.tide b { color: #ffd166; }
+  .stat.air b { color: #8ef0e2; }
+  #tidebar { height: 6px; background: #0a2436; border: 1px solid #1d4a63; border-radius: 5px; overflow: hidden; margin: 0 0 6px; }
+  #tidefill { height: 100%; width: 0%; background: #1b7f9e; }
+  #main { display: flex; gap: 12px; }
+  #stage { position: relative; flex: 0 0 872px; }
+  #maze-canvas { display: block; width: 872px; height: 520px; background: #03101a; border: 2px solid #1d4a63; border-radius: 10px; }
+  #overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: rgba(3,16,26,0.78); border-radius: 10px; text-align: center; padding: 24px; }
+  #overlay h2 { margin: 0; font-size: 34px; color: #3fe0d0; }
+  #overlay p { margin: 0; max-width: 560px; line-height: 1.5; font-size: 15px; }
+  #overlay-stats { font-size: 18px; font-weight: bold; color: #ffd166; }
+  .bigbtn { font-size: 18px; padding: 10px 26px; border: 0; border-radius: 9px; background: #ff7a59; color: #04141f; font-weight: bold; cursor: pointer; }
+  .bigbtn.alt { background: #3fe0d0; }
+  #side { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .panel { background: #0a2436; border: 1px solid #1d4a63; border-radius: 10px; padding: 6px 10px; }
+  .panel h3 { margin: 0 0 6px; font-size: 13px; letter-spacing: 1px; color: #8ef0e2; }
+  #chart-canvas { display: block; width: 296px; height: 172px; background: #03101a; border-radius: 6px; }
+  #chart-label { font-size: 12px; color: #ffd166; margin-top: 4px; }
+  #message { font-size: 13px; line-height: 1.45; min-height: 34px; }
+  .btnrow { display: flex; gap: 6px; flex-wrap: wrap; }
+  button.small { flex: 1; padding: 8px 4px; font-size: 13px; border-radius: 8px; border: 1px solid #1d4a63; background: #132c4a; color: #eaf6f8; cursor: pointer; }
+  button.small:hover { background: #1d4a63; }
+  #dpad { display: grid; grid-template-columns: repeat(3, 52px); gap: 5px; justify-content: center; padding: 4px 0 2px; }
+  #dpad button { height: 36px; font-size: 18px; border-radius: 8px; border: 1px solid #1d4a63; background: #132c4a; color: #eaf6f8; cursor: pointer; }
+  #legend { font-size: 12px; line-height: 1.5; color: #cfe8ee; }
+  .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; vertical-align: middle; margin-right: 4px; }
+  footer { font-size: 12px; color: #9fc3cf; margin-top: 4px; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <header>
+    <h1>TIDE <span>MAZE</span></h1>
+    <p id="tagline">The maze floods. Beat the tide to the coral gate. 5 levels, Prim's mazes, pearls, currents &amp; whirlpools.</p>
+  </header>
+  <div id="hud" aria-label="Run status">
+    <div class="stat"><small>LEVEL</small><b id="hud-level">1 · Shallows</b></div>
+    <div class="stat"><small>TIME</small><b id="hud-time">00:00</b></div>
+    <div class="stat"><small>MOVES</small><b id="hud-moves">0</b></div>
+    <div class="stat"><small>PEARLS</small><b id="hud-pearls">0 / 4</b></div>
+    <div class="stat tide"><small>TIDE CLOCK</small><b id="hud-tide">LOW TIDE · 10s</b></div>
+    <div class="stat air"><small>AIR</small><b id="hud-air">100</b></div>
+    <div class="stat"><small>CHART</small><b id="hud-chart">0%</b></div>
+  </div>
+  <div id="tidebar" aria-hidden="true"><div id="tidefill"></div></div>
+  <div id="main">
+    <div id="stage">
+      <canvas id="maze-canvas" width="872" height="520" aria-label="Tide Maze: sand corridors, reef walls, glowing coral exit"></canvas>
+      <div id="overlay">
+        <h2 id="overlay-title">TIDE MAZE</h2>
+        <p id="overlay-text">The tide floods the low corridors on a timer. Shimmering sand means water is coming — deep water costs air. Grab pearls, ride currents, dodge whirlpools, and reach the coral EXIT gate.</p>
+        <p id="overlay-stats"></p>
+        <button class="bigbtn" id="btn-start">DIVE IN — START LEVEL 1</button>
+        <button class="bigbtn alt" id="btn-next" style="display:none">NEXT LEVEL</button>
+      </div>
+    </div>
+    <div id="side">
+      <div class="panel">
+        <h3>CHART — FILLS AS YOU EXPLORE</h3>
+        <canvas id="chart-canvas" width="296" height="172"></canvas>
+        <div id="chart-label">Chart 0% — dark water is unexplored</div>
+      </div>
+      <div class="panel"><h3>SEA LOG</h3><div id="message">Reach the coral gate before the tide traps you.</div></div>
+      <div class="panel">
+        <div class="btnrow">
+          <button class="small" id="btn-pause">Pause (P)</button>
+          <button class="small" id="btn-restart">Restart (R)</button>
+          <button class="small" id="btn-hint">Hint +5s (H)</button>
+          <button class="small" id="btn-sound">Sound: On</button>
+        </div>
+        <div id="dpad" aria-label="Move">
+          <span></span><button data-dir="up" data-dx="0" data-dy="-1" aria-label="Move up">▲</button><span></span>
+          <button data-dir="left" data-dx="-1" data-dy="0" aria-label="Move left">◀</button><span></span>
+          <button data-dir="right" data-dx="1" data-dy="0" aria-label="Move right">▶</button>
+          <span></span><button data-dir="down" data-dx="0" data-dy="1" aria-label="Move down">▼</button><span></span>
+        </div>
+      </div>
+      <div class="panel" id="legend">
+        <span class="dot" style="background:#ff7a59"></span>Coral EXIT gate &nbsp;
+        <span class="dot" style="background:#f4f0ff"></span>Pearl (−2s) &nbsp;
+        <span class="dot" style="background:#7aa8ff"></span>Whirlpool shortcut<br>
+        <span class="dot" style="background:#8ef0e2"></span>Current pushes you &nbsp;
+        <span class="dot" style="background:#1b7f9e"></span>Low corridor floods
+      </div>
+    </div>
+  </div>
+  <footer>Arrows / WASD to swim one cell · Click any open sand square to swim there · R restart · P pause · H hint · Deep water costs air. Level 5 is the Abyss Gate.</footer>
+</div>
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
